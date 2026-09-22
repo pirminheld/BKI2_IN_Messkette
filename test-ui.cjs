@@ -1,0 +1,14 @@
+// DOM-Vertragsprüfung ohne Browser; ersetzt keine visuelle Layoutprüfung.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');const html=fs.readFileSync('index.html','utf8');const elements={};
+function element(id){return elements[id]??=( {id,value:'',hidden:false,disabled:false,innerHTML:'',textContent:'',naturalWidth:0,events:{},dataset:{},classList:{toggle(){}},setAttribute(k,v){this[k]=v;},addEventListener(k,v){this.events[k]=v;}});}
+for(const [,id] of html.matchAll(/id="([^"]+)"/g))element(id);
+const tabs=['chain','filter','mux','formulas','adc'].map(id=>({...element('tab-'+id),dataset:{panel:id}}));const panels=tabs.map(t=>element(t.dataset.panel));
+for(const [id,v] of Object.entries({temperature:30,gain:5,tau:.15,noise:.2,channel:0,bits:8,reference:5,'adc-input':2}))element(id).value=String(v);
+const document={getElementById:element,querySelectorAll:s=>s==='.panel'?panels:tabs,querySelector:()=>null};const context=vm.createContext({document,Messkette:require('./model.js'),console});vm.runInContext(fs.readFileSync('app.js','utf8'),context);
+assert.match(elements['chain-results'].innerHTML,/1,50 V/);elements.temperature.value='100';elements.gain.value='10';elements.temperature.events.input();assert.match(elements['chain-status'].textContent,/überschritten/);elements['reset-chain'].events.click();assert.match(elements['chain-results'].innerHTML,/1,50 V/);
+tabs[2].events.click();assert.equal(elements.mux.hidden,false);assert.equal(elements.chain.hidden,true);
+elements.channel.value='1';elements.channel.events.change();elements['mux-step'].events.click();elements['mux-step'].events.click();elements['mux-change'].events.click();assert.match(elements['mux-flow'].innerHTML,/2,55 V/);assert.match(elements['mux-flow'].innerHTML,/2,40 V/);elements['mux-step'].events.click();elements['mux-step'].events.click();assert.match(elements['mux-records'].innerHTML,/122/);assert.equal(elements['mux-step'].disabled,true);elements['mux-reset'].events.click();assert.equal(elements['mux-step'].disabled,false);
+elements['adc-input'].value='4';elements.reference.value='3.3';elements.reference.events.input();assert.match(elements['adc-status'].textContent,/kein gültiger Code/);elements['adc-input'].value='2';elements['adc-input'].events.input();assert.match(elements['adc-chart'].innerHTML,/<svg/);
+elements['check-quiz'].events.click();assert.match(elements['quiz-score'].textContent,/0 von 5/);elements['reset-quiz'].events.click();assert.equal(elements['quiz-score'].textContent,'');
+elements['qr-code'].naturalWidth=220;elements['qr-code'].events.load();assert.equal(elements['qr-fallback'].hidden,true);elements['qr-code'].events.error();assert.equal(elements['qr-fallback'].hidden,false);
+console.log('DOM-Vertragsprüfung bestanden: Navigation, Eingaben, MUX/Hold, Reset, ADC-Grenzen, Quiz und QR-Fallback.');
